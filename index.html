@@ -25,7 +25,7 @@ h1{font-size:44px;margin:0;color:#ffc928}
 <div id="hud"><span id="score">Coins: 0</span><span id="time">90s</span><span id="speed">0 km/h</span></div>
 <div class="pad" id="l"><button data-k="left" aria-label="Left">◀</button><button data-k="right" aria-label="Right">▶</button></div>
 <div class="pad" id="r"><button data-k="down" aria-label="Brake">▼</button><button data-k="up" aria-label="Race">▲</button></div>
-<div id="menu"><h1>City Drive</h1><p id="msg">Collect as many coins as you can in 90 seconds. Avoid traffic!<br>PC: WASD or arrows, Space handbrake, Shift nitro, C camera, H horn</p><p id="bank"></p><div id="garage"></div><button id="go">Start</button><button id="q" style="margin-top:12px">4K: Off</button></div>
+<div id="menu"><h1>City Drive</h1><p id="msg">Collect as many coins as you can in 90 seconds. Avoid traffic!<br>PC: WASD or arrows, Space handbrake, Shift nitro, C camera, H horn, F get out or in</p><p id="bank"></p><div id="garage"></div><button id="go">Start</button><button id="q" style="margin-top:12px">4K: Off</button></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -326,7 +326,7 @@ function reflect(){
       r.pane.position.set(bx,4.9,W);
       g.position.set(x,0,2*W-z);g.scale.set(1,1,-1);
     }
-    g.rotation.y=-a;
+    g.rotation.y=-a;g.visible=!foot;
   });
 }
 const flames=new THREE.Group();S.add(flames);
@@ -336,7 +336,7 @@ const flames=new THREE.Group();S.add(flames);
   for(const x of[-.6,.6]){const o=new THREE.Mesh(g,m);o.position.set(x,.85,-2.55);flames.add(o)}
 });
 function nitroFx(dt){
-  const fire=on&&!paused&&!!key.nitro&&nitro>0;
+  const fire=!foot&&on&&!paused&&!!key.nitro&&nitro>0;
   flames.visible=fire;flames.position.copy(me.position);flames.rotation.y=a;
   flames.children.forEach(o=>o.scale.set(1,1,.7+Math.random()*.6));
   C.fov+=((innerHeight>innerWidth?(fire?92:80):(fire?82:65))-C.fov)*Math.min(1,dt*5);C.updateProjectionMatrix();
@@ -356,7 +356,7 @@ function tint(c,h){
   m.color.copy(m.userData.base).multiplyScalar(.25+.75*Math.max(0,h)/100);body.scale.y=.75+.25*Math.max(0,h)/100;
 }
 function hurt(d){
-  if(!on||dead||hp<=0)return;
+  if(!on||dead||hp<=0||foot)return;
   hp=Math.max(0,hp-d*(1-.2*((mods[sel]||{}).armor||0)));tint(me,hp);burst(me.position,'#ffcf40',8,.18,14,.4,20);
   if(!hp){dead=1.8;boom(me.position);me.visible=false;if(typeof beep==='function')beep(60,.7)}
 }
@@ -402,7 +402,7 @@ function repairFx(dt){
   if(!on||paused||dead){$('shop').textContent='';return}
   const d=([sx,sz])=>Math.hypot(sx-x,sz-z);
   const near=shops.slice().sort((p,q)=>d(p)-d(q))[0];
-  if(d(near)<7&&hp<100){
+  if(!foot&&d(near)<7&&hp<100){
     const cost=Math.ceil((100-hp)/5),have=score+bank;
     if(!have)note='No coins for repair. Collect some first.';
     else{
@@ -492,6 +492,70 @@ setInterval(()=>{
   }
   $('nav').textContent=t;
 },150);
+let foot=false,parked=null,job=null,carry=false;
+function person(shirt){
+  const g=new THREE.Group();
+  for(const dx of[-.3,.3])box(.45,1.2,.45,'#2b2f45',dx,.6,0,g);
+  box(1.2,1.3,.65,shirt,0,1.85,0,g);box(.7,.7,.7,'#d9a47c',0,2.85,0,g);box(.74,.25,.74,'#2a1a12',0,3.28,0,g);
+  S.add(g);return g;
+}
+const man=person('#e8e2d6');man.visible=false;
+const shirts=['#e8615a','#3fa7a0','#f4c95d','#6c63a8','#4f7cac'];
+const peds=Array.from({length:60},(_,i)=>{
+  const b=blocks[Math.random()*blocks.length|0];
+  return{g:person(shirts[i%5]),bx:b[0],bz:b[1],s:Math.random()*164,v:(i%2?1:-1)*(1.5+Math.random())};
+});
+function walk(dt){
+  for(const p of peds){
+    if(!paused)p.s=(p.s+p.v*dt+164)%164;
+    const side=p.s/41|0,t=p.s%41-20.5;
+    const[dx,dz,r]=[[t,20.5,1.57],[20.5,-t,3.14],[-t,-20.5,-1.57],[-20.5,t,0]][side];
+    p.g.position.set(p.bx+dx,0,p.bz+dz);p.g.rotation.y=p.v>0?r:r+3.14;
+    p.g.visible=Math.hypot(p.bx-x,p.bz-z)<130;
+  }
+}
+const tell=t=>{note=t;noteT=2.5};
+function enterExit(){
+  if(!on||paused||dead)return;
+  if(!foot){
+    if(Math.abs(v)>5)return tell('Slow down to get out');
+    parked={x,z,a};foot=true;v=0;man.visible=true;
+    const sx=x+Math.cos(a)*3,sz=z-Math.sin(a)*3;
+    if(!blocks.some(([bx,bz])=>Math.abs(sx-bx)<21.5&&Math.abs(sz-bz)<21.5)){x=sx;z=sz}
+    return;
+  }
+  const d=(px,pz)=>Math.hypot(px-x,pz-z);
+  const other=traffic.find(t=>t.m.visible&&d(t.m.position.x,t.m.position.z)<6);
+  if(d(parked.x,parked.z)<6){x=parked.x;z=parked.z;a=parked.a}
+  else if(other){
+    x=other.m.position.x;z=other.m.position.z;a=other.m.rotation.y;
+    me.children[0].material.color.copy(other.m.children[0].material.color);
+    delete me.children[0].material.userData.base;other.p=-other.p||200;tell('You took a car');
+  }else return tell('Go closer to a car');
+  go=a;v=0;st=0;foot=false;man.visible=false;
+}
+const spot=()=>{const r=()=>(Math.floor(Math.random()*9)-4)*60,o=Math.random()*240-120;return Math.random()<.5?[r(),o]:[o,r()]};
+const rider=person('#ff2fd0');rider.visible=false;
+function nextStop(){job=spot();dest=job;rider.visible=!carry;rider.position.set(job[0],0,job[1])}
+document.body.insertAdjacentHTML('beforeend','<div id="top2" style="position:fixed;right:12px;top:calc(96px + env(safe-area-inset-top,0px));display:flex;gap:8px"><button id="ex" style="height:44px;font-size:15px;padding:0 10px">Exit car</button><button id="tx" style="height:44px;font-size:15px;padding:0 10px">Taxi job</button></div>');
+$('ex').onclick=enterExit;
+addEventListener('keydown',e=>{if(!e.repeat&&e.target.tagName!=='INPUT'&&e.key.toLowerCase()==='f')enterExit()});
+$('tx').onclick=()=>{
+  if(!on)return;
+  if(job){job=dest=null;carry=false;rider.visible=false;tell('Taxi job stopped')}
+  else{carry=false;nextStop();tell('Pick up the passenger. Follow the arrow.')}
+};
+$('go').addEventListener('click',()=>{foot=false;man.visible=false;job=dest=null;carry=false;rider.visible=false});
+setInterval(()=>{
+  $('ex').textContent=foot?'Get in car':'Exit car';
+  $('tx').textContent=job?'Stop job':'Taxi job';
+  if(!on||paused||foot||!job)return;
+  if(!dest)dest=job;
+  if(Math.hypot(job[0]-x,job[1]-z)<18&&Math.abs(v)<10){
+    if(!carry){carry=true;nextStop();tell('Passenger in. Drive to the drop point.')}
+    else{carry=false;score+=15;nextStop();tell('Fare paid: 15 coins')}
+  }
+},100);
 function loop(now){
   const dt=Math.min((now-last)/1000,.05);last=now;
   if(on&&!paused){
@@ -505,6 +569,7 @@ function loop(now){
     a+=turn*dt;
     let slip=Math.atan2(Math.sin(a-go),Math.cos(a-go));go+=slip*Math.min(1,dt*(key.hand?1.8:12));
     drift=Math.abs(v)>12?Math.abs(slip):0;
+    if(foot){v=key.up?(key.nitro?15:8):key.down?-5:0;a+=(wheel||((key.left?1:0)-(key.right?1:0)))*2.6*dt;go=a}
     const nx=x+Math.sin(go)*v*dt,nz=z+Math.cos(go)*v*dt;
     if(Math.abs(nx)>309||Math.abs(nz)>309||blocks.some(([bx,bz])=>Math.abs(nx-bx)<21.5&&Math.abs(nz-bz)<21.5)){if(Math.abs(v)>8)hurt(Math.abs(v)*.6);v*=-.35}
     else{x=nx;z=nz}
@@ -520,15 +585,16 @@ function loop(now){
     const lane=t.road+(t.ax?4:-4)*t.dir;
     const tx=t.ax?t.p:lane,tz=t.ax?lane:t.p;
     t.m.position.set(tx,0,tz);
-    if(on&&!paused&&t.m.visible&&hit<=0&&Math.hypot(tx-x,tz-z)<3.6){v*=-.4;if(!P.armor)score=Math.max(0,score-2);hit=1.5;hurt(25);hitCar(t)}
+    if(on&&!paused&&!foot&&t.m.visible&&hit<=0&&Math.hypot(tx-x,tz-z)<3.6){v*=-.4;if(!P.armor)score=Math.max(0,score-2);hit=1.5;hurt(25);hitCar(t)}
   }
-  me.position.set(x,0,z);
+  const body=foot?man:me;body.position.set(x,0,z);
   const k=Math.min(1,dt*6),acc=(v-oldV)/Math.max(dt,.001);oldV=v;
   pitch+=((on&&!paused?Math.max(-.05,Math.min(.05,-acc*.0012)):0)-pitch)*k;
   roll+=((on&&!paused?st*Math.min(1,Math.abs(v)/30)*.07:0)-roll)*k;
-  me.rotation.set(pitch,a,roll,'YXZ');
+  if(foot)man.rotation.y=a;else me.rotation.set(pitch,a,roll,'YXZ');
+  walk(dt);
   for(const c of coins)c.rotation.z+=dt*3;
-  const V=[[13,7],[22,13],[1,45],[0,2]][view];
+  const V=(foot?[[8,5],[13,9],[1,30],[0,3]]:[[13,7],[22,13],[1,45],[0,2]])[view];
   C.position.lerp(new THREE.Vector3(x-Math.sin(a)*V[0],V[1],z-Math.cos(a)*V[0]),view===3?1:Math.min(1,dt*6));
   const ah=view===3?30:6;C.lookAt(x+Math.sin(a)*ah,view===3?1.5:2,z+Math.cos(a)*ah);
   $('score').textContent='Coins: '+(cfg.time===0?bank+score:score);

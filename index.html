@@ -25,7 +25,7 @@ h1{font-size:44px;margin:0;color:#ffc928}
 <div id="hud"><span id="score">Coins: 0</span><span id="time">90s</span><span id="speed">0 km/h</span></div>
 <div class="pad" id="l"><button data-k="left" aria-label="Left">◀</button><button data-k="right" aria-label="Right">▶</button></div>
 <div class="pad" id="r"><button data-k="down" aria-label="Brake">▼</button><button data-k="up" aria-label="Race">▲</button></div>
-<div id="menu"><h1>City Drive</h1><p id="msg">Collect as many coins as you can in 90 seconds. Avoid traffic!<br>Keyboard: arrow keys or WASD</p><p id="bank"></p><div id="garage"></div><button id="go">Start</button><button id="q" style="margin-top:12px">4K: Off</button></div>
+<div id="menu"><h1>City Drive</h1><p id="msg">Collect as many coins as you can in 90 seconds. Avoid traffic!<br>PC: WASD or arrows, Space handbrake, Shift nitro, C camera, H horn</p><p id="bank"></p><div id="garage"></div><button id="go">Start</button><button id="q" style="margin-top:12px">4K: Off</button></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -358,7 +358,7 @@ function damageFx(dt){
   $('hp').textContent='Car health: '+Math.ceil(hp)+'%';
 }
 $('go').addEventListener('click',()=>{
-  hp=100;dead=0;me.visible=true;tint(me,100);
+  go=a;st=0;hp=100;dead=0;me.visible=true;tint(me,100);
   traffic.forEach((t,i)=>{t.hp=100;t.down=0;tint(t.m,100);t.m.visible=!(i>=cfg.cars)});
 });
 const shops=[[0,90],[0,-90],[120,30],[-120,-30]];
@@ -444,15 +444,21 @@ function drawMap(id){
 $('mini').onclick=()=>{if(on)paused=true;$('mapv').style.display='flex';drawMap('big')};
 $('mapx').onclick=()=>{$('mapv').style.display='none';paused=false};
 setInterval(()=>drawMap('mini'),120);
+let st=0,wheel=0,go=0,drift=0,pitch=0,roll=0,oldV=0;
 function loop(now){
   const dt=Math.min((now-last)/1000,.05);last=now;
   if(on&&!paused){
     if(cfg.time!==0)time-=dt;hit-=dt;
     const boost=key.nitro&&nitro>0;nitro=Math.max(0,Math.min(100,nitro+(boost?-35/(1+.35*((mods[sel]||{}).nitro||0)):8)*dt));if(boost)v+=30*dt;
-    if(key.up)v+=P.acc*dt;else if(key.down)v-=30*dt;else v*=1-dt;
+    if(key.up)v+=(v<0?45:P.acc)*dt;else if(key.down)v-=(v>0?45:P.acc*.6)*dt;else v*=1-.6*dt;
+    if(key.hand)v*=1-1.1*dt;
     v=Math.max(-12,Math.min(P.max+(boost?15:0),v));
-    a+=((key.left?1:0)-(key.right?1:0))*P.turn*(cfg.steer||1)*dt*Math.max(-1,Math.min(1,v/10));
-    const nx=x+Math.sin(a)*v*dt,nz=z+Math.cos(a)*v*dt;
+    st+=((wheel||((key.left?1:0)-(key.right?1:0)))-st)*Math.min(1,dt*8);
+    const turn=st*P.turn*(cfg.steer||1)*Math.max(-1,Math.min(1,v/10))*(1-.35*Math.min(1,Math.abs(v)/55))*(key.hand?1.6:1);
+    a+=turn*dt;
+    let slip=Math.atan2(Math.sin(a-go),Math.cos(a-go));go+=slip*Math.min(1,dt*(key.hand?1.8:12));
+    drift=Math.abs(v)>12?Math.abs(slip):0;
+    const nx=x+Math.sin(go)*v*dt,nz=z+Math.cos(go)*v*dt;
     if(Math.abs(nx)>189||Math.abs(nz)>189||blocks.some(([bx,bz])=>Math.abs(nx-bx)<21.5&&Math.abs(nz-bz)<21.5)){if(Math.abs(v)>8)hurt(Math.abs(v)*.6);v*=-.35}
     else{x=nx;z=nz}
     for(const c of coins)if(Math.hypot(c.position.x-x,c.position.z-z)<3.2+(P.mag||0)){score+=P.x2?2:1;place(c)}
@@ -469,11 +475,15 @@ function loop(now){
     t.m.position.set(tx,0,tz);
     if(on&&!paused&&t.m.visible&&hit<=0&&Math.hypot(tx-x,tz-z)<3.6){v*=-.4;if(!P.armor)score=Math.max(0,score-2);hit=1.5;hurt(25);hitCar(t)}
   }
-  me.position.set(x,0,z);me.rotation.y=a;
+  me.position.set(x,0,z);
+  const k=Math.min(1,dt*6),acc=(v-oldV)/Math.max(dt,.001);oldV=v;
+  pitch+=((on&&!paused?Math.max(-.05,Math.min(.05,-acc*.0012)):0)-pitch)*k;
+  roll+=((on&&!paused?st*Math.min(1,Math.abs(v)/30)*.07:0)-roll)*k;
+  me.rotation.set(pitch,a,roll,'YXZ');
   for(const c of coins)c.rotation.z+=dt*3;
-  const V=[[13,7],[22,13],[1,45]][view];
-  C.position.lerp(new THREE.Vector3(x-Math.sin(a)*V[0],V[1],z-Math.cos(a)*V[0]),Math.min(1,dt*6));
-  C.lookAt(x+Math.sin(a)*6,2,z+Math.cos(a)*6);
+  const V=[[13,7],[22,13],[1,45],[0,2]][view];
+  C.position.lerp(new THREE.Vector3(x-Math.sin(a)*V[0],V[1],z-Math.cos(a)*V[0]),view===3?1:Math.min(1,dt*6));
+  const ah=view===3?30:6;C.lookAt(x+Math.sin(a)*ah,view===3?1.5:2,z+Math.cos(a)*ah);
   $('score').textContent='Coins: '+score;
   $('time').textContent=cfg.time===0?'Free ride':Math.ceil(time)+'s';
   $('speed').textContent=Math.round(Math.abs(v)*3.6)+' km/h';
@@ -492,6 +502,7 @@ requestAnimationFrame(loop);
 .over label{display:flex;flex-direction:column;gap:4px;font-size:14px}
 #top{position:fixed;top:calc(44px + env(safe-area-inset-top,0px));right:12px;display:flex;gap:8px}
 #top button{height:44px;min-width:44px;font-size:15px;padding:0 10px}
+#hb{position:absolute;right:136px;bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 #nb{position:absolute;right:14px;bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 </style>
 <div id="top"><button id="pause">Pause</button><button id="viewb">View</button><button id="horn">Horn</button></div>
@@ -558,12 +569,42 @@ $('out').onclick=async()=>{clearTimeout(timer);await push();await sb.auth.signOu
 document.querySelectorAll('[data-c]').forEach(s=>s.onchange=()=>{cfg[s.dataset.c]=+s.value;apply();save()});
 const hold=b=>{b.onpointerdown=e=>{key.nitro=1;b.setPointerCapture(e.pointerId)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>key.nitro=0};
 $('r').insertAdjacentHTML('afterbegin','<button id="nb">Nitro</button>');hold($('nb'));
-map[' ']='nitro';
+map[' ']='hand';map.Shift='nitro';
+addEventListener('keydown',e=>{
+  if(e.repeat||e.target.tagName==='INPUT')return;
+  const k=e.key.toLowerCase();
+  if(k==='c')$('viewb').click();
+  if(k==='h')$('horn').click();
+});
+addEventListener('blur',()=>{for(const k in key)key[k]=0});
+$('r').insertAdjacentHTML('afterbegin','<button id="hb">Brake!</button>');
+$('hb').onpointerdown=e=>{key.hand=1;$('hb').setPointerCapture(e.pointerId)};
+$('hb').onpointerup=$('hb').onpointercancel=$('hb').onlostpointercapture=()=>key.hand=0;
+if(matchMedia('(pointer:coarse)').matches){
+  $('l').style.display='none';
+  document.body.insertAdjacentHTML('beforeend','<div id="wh" aria-label="Steering wheel" style="position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:140px;height:140px;border-radius:50%;border:16px solid #222;outline:3px solid #ffc928;box-sizing:border-box;touch-action:none;background:linear-gradient(#222,#222) center/100% 14px no-repeat"></div>');
+  const w=$('wh'),turnTo=e=>{const r=w.getBoundingClientRect();wheel=Math.max(-1,Math.min(1,(r.left+r.width/2-e.clientX)/60));w.style.transform='rotate('+(-wheel*110)+'deg)'};
+  w.onpointerdown=e=>{w.setPointerCapture(e.pointerId);turnTo(e)};
+  w.onpointermove=e=>{if(w.hasPointerCapture(e.pointerId))turnTo(e)};
+  w.onpointerup=w.onpointercancel=w.onlostpointercapture=()=>{wheel=0;w.style.transform=''};
+}
+let sk;
+setInterval(()=>{
+  if(!ac)return;
+  if(!sk){
+    const buf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    const n=ac.createBufferSource(),f=ac.createBiquadFilter();sk=ac.createGain();sk.gain.value=0;
+    n.buffer=buf;n.loop=true;f.type='bandpass';f.frequency.value=1800;f.Q.value=6;
+    n.connect(f).connect(sk).connect(ac.destination);n.start();
+  }
+  sk.gain.value=on&&!paused&&cfg.sound&&drift>.12?.12:0;
+},80);
 $('go').addEventListener('click',()=>{time=cfg.time||90;nitro=100;paused=false;audio()});
 $('pause').onclick=()=>{if(on){paused=true;show('pm',1)}};
 $('resume').onclick=()=>{paused=false;show('pm',0)};
 $('end').onclick=()=>{paused=false;time=0;show('pm',0)};
-$('viewb').onclick=()=>view=(view+1)%3;
+$('viewb').onclick=()=>view=(view+1)%4;
 let ac,eng,vol,lastScore=0;
 function audio(){
   if(ac){ac.resume();return}

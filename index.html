@@ -344,7 +344,7 @@ function hdri(d){
   return envs[d]=pm.fromScene(es,.02).texture;
 }
 S.environment=hdri(0);
-const paint=(c,s)=>s>50?new THREE.MeshStandardMaterial({color:c,metalness:.65,roughness:.22,envMapIntensity:1.15}):new THREE.MeshPhongMaterial({color:c,shininess:s,specular:'#222222'});
+const paint=(c,s)=>s>50?new THREE.MeshPhysicalMaterial({color:c,metalness:.65,roughness:.28,envMapIntensity:1.2,clearcoat:window.gfxHigh?1:0,clearcoatRoughness:.04}):new THREE.MeshPhongMaterial({color:c,shininess:s,specular:'#222222'});
 const glass=paint('#1c2340',120),tyre=paint('#111118',10),rim=paint('#d8dde8',100);
 function car(c){
   const g=new THREE.Group();
@@ -656,7 +656,7 @@ function walk(dt){
     const side=p.s/41|0,t=p.s%41-20.5;
     const[dx,dz,r]=[[t,20.5,1.57],[20.5,-t,3.14],[-t,-20.5,-1.57],[-20.5,t,0]][side];
     p.g.position.set(p.bx+dx,0,p.bz+dz);p.g.rotation.y=p.v>0?r:r+3.14;
-    p.g.visible=Math.hypot(p.bx-x,p.bz-z)<[60,90,130][cfg.gfx||0];
+    p.g.visible=Math.hypot(p.bx-x,p.bz-z)<[60,90,100][cfg.gfx||0];
     if(p.g.visible)stride(p.g,p.s*3,.55);
   }
 }
@@ -721,7 +721,7 @@ document.body.insertAdjacentHTML('beforeend','<div id="fps" style="position:fixe
 setInterval(()=>{$('fps').textContent=frames+' FPS';frames=0},1000);
 function cull(){
   frames++;
-  const g=cfg.gfx??1,far=[90,140,230][g],near=o=>Math.abs(o.position.x-x)<far&&Math.abs(o.position.z-z)<far;
+  const g=cfg.gfx??1,far=[90,140,170][g],near=o=>Math.abs(o.position.x-x)<far&&Math.abs(o.position.z-z)<far;
   traffic.forEach(t=>{const n=near(t.m);t.m.children.forEach(c=>c.visible=n)});
   coins.forEach(c=>c.visible=near(c));
   if(g===0)mirrors.forEach(r=>{r.pane.visible=false;if(r.ghost)r.ghost.visible=false});
@@ -742,11 +742,25 @@ function realistic(){
     if(!m.map)return;
     if(!m.userData.std){
       const key=Object.keys(mats).find(k=>mats[k]===m)||'',tower=/^b[3-5]/.test(key),house=/^b[0-2]/.test(key);
-      m.userData.std=new THREE.MeshStandardMaterial({map:m.map,normalMap:m.normalMap,roughness:tower?.08:house?.7:.85,metalness:tower?.85:0,envMapIntensity:tower?1.3:.6,flatShading:m.flatShading});
+      const o={map:m.map,normalMap:m.normalMap,roughness:.9,metalness:0,envMapIntensity:.7,flatShading:m.flatShading};
+      if(key==='road'){
+        o.roughnessMap=tex(128,q=>{q.fillStyle='#e0e0e0';q.fillRect(0,0,128,128);
+          for(let n=0;n<7;n++){const px=20+Math.random()*88,py=20+Math.random()*88,g=q.createRadialGradient(px,py,2,px,py,20);g.addColorStop(0,'#808080');g.addColorStop(.6,'rgba(150,150,150,.6)');g.addColorStop(1,'rgba(200,200,200,0)');q.fillStyle=g;q.fillRect(0,0,128,128)}},82,82);
+        o.roughness=1;o.envMapIntensity=.8;
+      }
+      if((tower||house)&&m.specularMap){
+        const src=m.specularMap.image;
+        o.roughnessMap=tex(src.width,q=>{q.drawImage(src,0,0);q.globalCompositeOperation='difference';q.fillStyle='#ffffff';q.fillRect(0,0,src.width,src.width);
+          q.globalCompositeOperation='lighter';q.fillStyle='#101010';q.fillRect(0,0,src.width,src.width)},1,1);
+        o.metalnessMap=m.specularMap;o.roughness=.95;o.metalness=tower?.9:.75;o.envMapIntensity=tower?1.5:1.2;
+      }
+      m.userData.std=new THREE.MeshStandardMaterial(o);
       if(m.normalMap)m.userData.std.normalScale.copy(m.normalScale);
     }
     o.material=cfg.gfx>0?m.userData.std:m;
   });
+  window.gfxHigh=cfg.gfx===2;
+  S.traverse(o=>{const c=o.material;if(c&&c.isMeshPhysicalMaterial){c.clearcoat=cfg.gfx===2?1:0;c.needsUpdate=true}});
   const h=S.children.find(o=>o.isHemisphereLight);
   h.intensity=[.75,.65,.35][d]*(cfg.gfx>0?.55:1);
 }
@@ -799,7 +813,7 @@ function loop(now){
   sun.position.set(x+60,55,z+45);sun.target.position.set(x,0,z);
   post.uniforms.blur.value=cfg.blur&&cfg.gfx===2&&on&&!paused&&!foot?Math.max(0,Math.abs(v)-18)/34*.09:0;
   post.uniforms.full.value=k4?1:0;
-  if(k4||(cfg.blur&&cfg.gfx===2)){R.setRenderTarget(rt);R.render(S,C);R.setRenderTarget(null);R.render(PS,PC)}
+  if(k4||post.uniforms.blur.value>0){R.setRenderTarget(rt);R.render(S,C);R.setRenderTarget(null);R.render(PS,PC)}
   else R.render(S,C);
   requestAnimationFrame(loop);
 }
@@ -841,7 +855,7 @@ async function push(){
 save=()=>{clearTimeout(timer);timer=setTimeout(push,500)};
 function apply(){
   traffic.forEach((t,i)=>t.m.visible=i<cfg.cars);
-  const d=cfg.day,h=S.children.find(o=>o.isHemisphereLight);S.environment=hdri(d);window.gfxRatio=[.75,1,1.25][cfg.gfx];crown.visible=cfg.gfx>0;size();realistic();
+  const d=cfg.day,h=S.children.find(o=>o.isHemisphereLight);S.environment=hdri(d);window.gfxRatio=[.75,1,1][cfg.gfx];crown.visible=cfg.gfx>0;size();realistic();
   h.intensity=[.75,.65,.35][d];sun.intensity=[.75,.6,.12][d];sun.color.set(['#fff4e0','#ffb070','#8fa8ff'][d]);
   const col=['#c4d8e8','#e8a47c','#141a33'][d];S.background.set(col);S.fog.color.set(col);
   sky.material.uniforms.tint.value.set(['#ffffff','#ffb48a','#2a3566'][d]);

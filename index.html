@@ -384,15 +384,45 @@ function stripe(body,from,to,w){
   for(let i=0;i+3<p.length/3;i+=2)idx.push(i,i+2,i+1,i+1,i+2,i+3);
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g;
 }
+function at(st,z,n){
+  let k=0;while(k<st.length-2&&z>st[k+1][0])k++;
+  const a=(st[k-1]||st[k])[n],b=st[k][n],c=st[k+1][n],d=(st[k+2]||st[k+1])[n],t=Math.max(0,Math.min(1,(z-st[k][0])/(st[k+1][0]-st[k][0])));
+  return .5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t*t*t);
+}
+function shell(st){
+  const M=110,pos=[],idx=[],z0=st[0][0],z1=st[st.length-1][0];let N=0;
+  for(let i=0;i<M;i++){
+    const z=z0+(z1-z0)*i/(M-1),[w,lo,belt,fen,mid]=[1,2,3,4,5].map(n=>at(st,z,n));
+    let A=lo+.05;for(const zw of[-1.5,1.55]){const d=z-zw;A=Math.max(A,lo+(1.2-lo)*Math.exp(-Math.pow(d/.6,6)))}
+    const b=Math.max(belt,A+.05),fn=Math.max(fen,b+.04);
+    const half=[[0,lo],[w*.68,lo],[w*.95,A],[w*.965,A+.01],[w,b],[w*.985,b+.02],[w*.9,fn],[w*.7,fn+.015],[w*.44,(fn+mid)/2-.03],[w*.2,mid]];
+    const ring=[...half,[0,mid+.012],...half.slice(1).reverse().map(([x,y])=>[-x,y])];
+    N=ring.length;ring.forEach(([x,y])=>pos.push(x,y,z));
+  }
+  for(let i=0;i<M-1;i++)for(let j=0;j<N;j++){const a=i*N+j,b=i*N+(j+1)%N,c=a+N,d=b+N;idx.push(a,b,c,b,d,c)}
+  for(const[i,front]of[[0,0],[M-1,1]]){
+    const ctr=pos.length/3,p=i*N;pos.push(0,(pos[p*3+1]+pos[(p+10)*3+1])/2,pos[p*3+2]);
+    for(let j=0;j<N;j++){const a=p+j,b=p+(j+1)%N;front?idx.push(ctr,a,b):idx.push(ctr,b,a)}
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g;
+}
+function stripe(st,from,to,w){
+  const p=[],uv=[],idx=[];
+  for(let i=0;i<=16;i++){const z=from+(to-from)*i/16,y=at(st,z,5)+.03;p.push(-w,y,z,w,y,z);uv.push(0,z,w*2,z)}
+  for(let i=0;i<32;i+=2)idx.push(i,i+2,i+1,i+1,i+2,i+3);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g;
+}
+//          z, width, bottom, belt, fender, centre
+const BASE=[[-2.6,1.18,.6,.9,1.1,1.08],[-2.1,1.42,.44,1,1.3,1.18],[-1.5,1.48,.34,1,1.38,1.22],[-.7,1.22,.28,.86,1.12,1.12],[.5,1.22,.28,.82,1.04,1.06],[1.55,1.46,.3,.78,1.28,.9],[2.25,1.32,.32,.64,.86,.7],[2.75,1,.36,.46,.54,.5]];
+const CAB=[[-1.6,.5,1.05,1.18],[-.8,.86,1,1.64],[0,.9,.95,1.74],[.6,.82,.92,1.55],[1.5,.56,.82,.92]];
+const ROOF=[[-.75,.5,1.58,1.68],[-.1,.62,1.64,1.77],[.4,.52,1.54,1.68]];
+const tune=(arr,fn)=>arr.map((r,i)=>fn([...r],i));
 const SHAPES=[
- {body:[[-2.6,1,.62,1.05],[-2.3,1.22,.42,1.28],[-1.5,1.38,.36,1.4],[-.4,1.18,.34,1.24],[.6,1.18,.34,1.2],[1.6,1.36,.36,1.14],[2.3,1.18,.4,.9],[2.75,.72,.48,.7]],
-  cab:[[-1.7,.55,1.15,1.3],[-.9,.86,1.1,1.84],[-.1,.9,1.05,1.95],[.5,.82,1.05,1.74],[1.35,.55,1,1.16]],roof:[[-1,.5,1.76,1.86],[-.2,.64,1.86,1.99],[.35,.55,1.75,1.89]],wing:1,nose:.66,x:.42},
- {body:[[-2.6,1.08,.62,1.22],[-2.3,1.25,.45,1.38],[-1.5,1.36,.4,1.42],[-.4,1.24,.4,1.3],[.8,1.22,.4,1.3],[1.7,1.34,.42,1.3],[2.4,1.2,.45,1.14],[2.75,.95,.52,.98]],
-  cab:[[-2,.65,1.3,1.42],[-1.4,.9,1.2,1.9],[-.6,.92,1.15,2.02],[0,.86,1.15,1.86],[.7,.7,1.15,1.3]],roof:[[-1.45,.56,1.84,1.94],[-.75,.66,1.94,2.06],[-.2,.58,1.84,1.96]],wing:1,nose:.82,x:.6},
- {body:[[-2.55,1.1,.66,1.5],[-2.2,1.3,.5,1.64],[-1,1.34,.46,1.66],[.4,1.28,.46,1.6],[1.6,1.34,.46,1.52],[2.4,1.22,.52,1.32],[2.75,.95,.64,1.1]],
-  cab:[[-2.4,.9,1.5,2],[-1.9,1.08,1.45,2.55],[-.5,1.12,1.45,2.62],[.4,1.06,1.45,2.48],[1.35,.85,1.4,1.6]],roof:[[-1.9,.72,2.46,2.58],[-.6,.82,2.54,2.68],[.2,.72,2.44,2.56]],wing:0,nose:.95,x:.6}
+ {body:BASE,cab:CAB,roof:ROOF,wing:0},
+ {body:tune(BASE,(r,i)=>{if(i>3){r[5]+=.1;r[4]+=.02}return r}),cab:tune(CAB,r=>{r[0]-=.35;r[3]+=.03;return r}),roof:tune(ROOF,r=>{r[0]-=.35;r[3]+=.03;return r}),wing:1},
+ {body:tune(BASE,(r,i)=>{r[1]*=1.03;if(i<3){r[4]+=.08;r[5]+=.05}return r}),cab:tune(CAB,r=>{r[3]+=.06;return r}),roof:tune(ROOF,r=>{r[2]+=.06;r[3]+=.06;return r}),wing:1}
 ];
-SHAPES.forEach(h=>{h.bg=loft(h.body);h.cg=loft(h.cab);h.rg=loft(h.roof);h.hood=stripe(h.bg,.95,2.55,.46)});
+SHAPES.forEach(h=>{h.bg=shell(h.body);h.cg=loft(h.cab);h.rg=loft(h.roof);h.hood=stripe(h.body,1,2.5,.34)});
 const lampG=new THREE.SphereGeometry(.24,18,12),bezelG=new THREE.TorusGeometry(.24,.045,8,24),ledG=new THREE.SphereGeometry(.045,8,6),ledM=new THREE.MeshBasicMaterial({color:'#ffffff'});
 const wheelG=new THREE.TorusGeometry(.4,.18,14,28),rimG=spokes();
 wheelG.rotateY(Math.PI/2);
@@ -420,20 +450,28 @@ const glass=paint('#0a0f1c',120),tyre=paint('#0d0d11',10),rim=paint('#3a3d45',10
 function car(c,style=0){
   const g=new THREE.Group(),h=SHAPES[style];
   const add=(geo,m,x=0,y=0,z=0)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=true;g.add(o);return o};
+  const part=(w,ht,d,col,x,y,z,rx=0,ry=0)=>{const o=box(w,ht,d,col,x,y,z,g);o.rotation.set(rx,ry,0,'YXZ');return o};
   const skin=paint(c,90);
   add(h.bg,skin);add(h.cg,glass);add(blobG,blobM,0,.07,0);add(h.rg,skin);add(h.hood,mats.carbon);
-  const arch=new THREE.TorusGeometry(.66,.065,10,24,Math.PI);arch.rotateY(Math.PI/2);
-  const ball=new THREE.SphereGeometry(.2,14,10);
-  for(const x of[-1.32,1.32])for(const z of[-1.5,1.55]){add(wheelG,tyre,x,.58,z);add(rimG,rim,x,.58,z);add(arch,skin,x,.58,z)}
-  for(const x of[-1.15,1.15])add(ball,skin,x,h.cab[3][2]+.16,.8).scale.set(1.5,.8,1);
-  if(h.wing){box(2.5,.09,.5,'carbon',0,1.82,-2.2,g);for(const x of[-1.27,1.27])box(.08,.34,.6,'carbon',x,1.82,-2.2,g);for(const x of[-.8,.8])box(.1,.5,.2,'#15131f',x,1.55,-2.2,g)}
-  for(const x of[-1,1]){const[pz,pw,,top]=h.body[h.body.length-2];
-    const part=(geo,m,dx,dy,dz)=>{const o=add(geo,m,x*pw*.56+dx,top-.01+dy*.54+dz*.84,pz+.08-dy*.84+dz*.54);o.rotation.x=-1;return o};
-    part(lampG,glass,0,0,0).scale.z=.35;part(bezelG,rim,0,0,.05);
-    for(const[dx,dy]of[[0,.09],[-.085,-.05],[.085,-.05]])part(ledG,ledM,dx,dy,.09);
-    box(.65,.11,.1,'#ff2a2a',x*.55,h.body[0][3]-.14,-2.62,g)}
-  box(1.5,.18,.12,'carbon',0,.68,-2.61,g);
-  box(1.5,.24,.16,'#0a0a0d',0,h.body[h.body.length-1][2]+.04,2.7,g);box(1.5,.07,.34,'carbon',0,h.body[h.body.length-1][2]-.14,2.62,g);
+  for(const x of[-1.34,1.34])for(const z of[-1.5,1.55]){add(wheelG,tyre,x,.58,z);add(rimG,rim,x,.58,z)}
+  const ball=new THREE.SphereGeometry(.17,14,10);
+  for(const s of[-1,1]){
+    part(.3,.05,.1,'#15131f',s*1.08,1.14,.9);add(ball,skin,s*1.3,1.18,.9).scale.set(1.25,.75,1);
+    const fy=at(h.body,2.42,4);
+    part(.42,.03,.26,'#0a0a0d',s*.82,fy,2.4,.4,s*.3);part(.38,.035,.06,'#fff6c2',s*.82,fy-.015,2.48,.4,s*.3);
+    part(.06,.34,.75,'#0a0a0d',s*1.22,.72,-.55,0,s*.12);part(.1,.04,.8,'carbon',s*1.25,.92,-.55,0,s*.12);
+    part(.14,.12,1.75,'carbon',s*1.2,.33,.02);
+    part(.62,.07,.08,'#ff2a2a',s*.74,1.0,-2.62,0,-s*.06);part(.4,.05,.08,'#ff2a2a',s*.9,.86,-2.62);
+    add(new THREE.TorusGeometry(.13,.045,8,20),rim,s*.42,.68,-2.66);
+    part(.3,.14,.08,'#0a0a0d',s*.55,.44,2.73,0,s*.15);
+  }
+  part(2.2,.04,.06,'#ff2a2a',0,1.08,-2.62);
+  part(.6,.1,.06,'#0a0a0d',0,.42,2.75);
+  part(2.15,.05,.5,'carbon',0,.31,2.6);
+  part(2.2,.24,.3,'carbon',0,.52,-2.52);
+  for(const x of[-.75,-.25,.25,.75])part(.05,.22,.5,'carbon',x,.44,-2.55);
+  if(h.wing){part(2.7,.06,.46,'carbon',0,1.72,-2.25,-.1);for(const x of[-1.35,1.35])part(.06,.28,.56,'carbon',x,1.72,-2.25);for(const x of[-.7,.7])part(.08,.6,.16,'#15131f',x,1.42,-2.18,-.25)}
+  else part(2.3,.07,.3,'carbon',0,1.18,-2.48,-.25);
   S.add(g);return g;
 }
 let me=car('#ffc928');
@@ -911,7 +949,7 @@ function liveReflect(){
     me.children.forEach(o=>{
       const m=o.material;if(!(m&&m.isMeshStandardMaterial))return;
       if(!own.has(m))own.set(m,m.clone());
-      const c=o.material=own.get(m);c.envMap=use?live.texture:null;c.envMapIntensity=use?1.15:1.4;if(c.isMeshPhysicalMaterial&&c.metalness>.8){c.roughness=use?.03:.16;c.metalness=use?1:.88}c.needsUpdate=true;
+      const c=o.material=own.get(m);c.envMap=use?live.texture:null;c.envMapIntensity=use?1.15:1.4;if(c.isMeshPhysicalMaterial&&c.metalness>.8){c.roughness=use?.1:.16;c.metalness=use?1:.88}c.needsUpdate=true;
     });
     liveCar=me;liveOn=use;
   }

@@ -171,9 +171,9 @@ const sky=new THREE.Mesh(new THREE.SphereGeometry(450,32,16),new THREE.ShaderMat
   fragmentShader:`uniform vec3 tint;varying vec3 p;void main(){
     vec3 d=normalize(p);
     vec3 c=mix(vec3(.77,.85,.91),vec3(.25,.48,.82),smoothstep(0.,.5,d.y));
-    float n=sin(d.x*9.+sin(d.z*7.))*sin(d.z*11.+sin(d.x*5.))+.5*sin(d.x*23.+d.z*19.);
-    c=mix(c,vec3(.97),smoothstep(.45,1.2,n)*smoothstep(.04,.25,d.y));
-    float s=max(dot(d,normalize(vec3(.6,.55,.45))),0.);
+    vec2 q=d.xz/(d.y+.18)*3.;float n=0.,amp=1.;for(int i=0;i<4;i++){n+=amp*sin(q.x+1.7*sin(q.y*.8))*sin(q.y*1.1+1.3*sin(q.x*.7));q=q*2.03+vec2(1.7,9.2);amp*=.55;}
+    c=mix(c,vec3(.98),smoothstep(-.05,.95,n)*.85*smoothstep(.02,.2,d.y));
+    float s=max(dot(d,normalize(vec3(-.6,.38,.7))),0.);
     c+=vec3(1.,.95,.8)*(pow(s,800.)+.2*pow(s,16.));c*=tint;
     gl_FragColor=vec4(c,1.);
   }`
@@ -275,19 +275,53 @@ for(let x=-270;x<=270;x+=60)for(let z=-270;z<=270;z+=60){
   for(const s of[-18.5,18.5])for(const t of[-10,10]){trees.push([x+s,z+t]);trees.push([x+t,z+s])}
   for(const s of[-19,19]){box(.25,7,.25,'#3a3d42',x+s,3.5,z+s);box(1.2,.35,1.2,'#fff1c0',x+s,7,z+s)}
 }
-const leaves=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.7,1),new THREE.MeshPhongMaterial({flatShading:true,shininess:5,map:tex(64,q=>{
-  q.fillStyle='#4e7d32';q.fillRect(0,0,64,64);
-  for(let i=0;i<300;i++){q.fillStyle=['#2f5a1f','#6c9c3c','#88b04b'][i%3];q.fillRect(Math.random()*64,Math.random()*64,4,3)}
-},2,2)}),trees.length);
+function palmGeo(){
+  const p=[],n=[];
+  for(let f=0;f<10;f++){
+    const a=f*.628+(f%2)*.2,c=Math.cos(a),sn=Math.sin(a),pt=t=>[c*t*4.2,Math.sin(t*2.4)*1.5-t*t*1.7,sn*t*4.2];
+    for(let i=0;i<7;i++){
+      const t0=i/7,t1=(i+1)/7,w0=Math.sin(Math.PI*(t0*.85+.1))*.75,w1=Math.sin(Math.PI*(t1*.85+.1))*.75*(i===6?.1:1);
+      const A=pt(t0),B=pt(t1);
+      for(const side of[-1,1]){
+        const e0=[A[0]-sn*w0*side,A[1]-.28*w0,A[2]+c*w0*side],e1=[B[0]-sn*w1*side,B[1]-.28*w1,B[2]+c*w1*side];
+        const tri=side<0?[A,e0,B,B,e0,e1]:[A,B,e0,B,e1,e0];tri.forEach(v=>{p.push(...v);n.push(0,1,0)});
+      }
+    }
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));return g;
+}
+for(let t=-300;t<=300;t+=13)trees.push([-316-(t%26?0:3),t]);
+const leaves=new THREE.InstancedMesh(palmGeo(),new THREE.MeshPhongMaterial({color:'#4f9a32',emissive:'#1d3a10',side:THREE.DoubleSide,shininess:18}),trees.length);
 trees.forEach(([x,z],i)=>{
-  box(.4,2.6,.4,'bark',x,1.3,z);
-  leaves.setMatrixAt(i,new THREE.Matrix4().makeTranslation(x,3.6,z));
+  box(.45,7,.45,'bark',x,3.5,z);
+  leaves.setMatrixAt(i,new THREE.Matrix4().makeTranslation(x,7,z));
 });
 leaves.castShadow=true;leaves.frustumCulled=false;S.add(leaves);
-const crown=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.15,1),leaves.material,trees.length);
-trees.forEach(([x,z],i)=>crown.setMatrixAt(i,new THREE.Matrix4().makeTranslation(x+.4,5.1,z-.3)));
+const crown=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.48,0),new THREE.MeshPhongMaterial({color:'#6b4a24'}),trees.length);
+trees.forEach(([x,z],i)=>crown.setMatrixAt(i,new THREE.Matrix4().makeTranslation(x,6.75,z)));
 crown.frustumCulled=false;S.add(crown);
-for(const s of[-312,312]){box(2,4,626,'#2e2b4a',s,2,0);box(626,4,2,'#2e2b4a',0,2,s)}
+for(const s of[-312,312])box(626,4,2,'#2e2b4a',0,2,s);
+box(2,4,626,'#2e2b4a',312,2,0);
+box(20,.3,660,'#d9bd8b',-322,.1,0);box(.25,.15,626,'#eeeeee',-311,1.1,0);
+for(let t=-312;t<=312;t+=4)box(.18,1.1,.18,'#eeeeee',-311,.55,t);
+for(let t=-260;t<=260;t+=104){
+  for(const dx of[-2,2])for(const dz of[-2,2])box(.3,4,.3,'#6b4a2f',-326+dx,2,t+40+dz);
+  box(5.5,2.6,5.5,'#e8e2d6',-326,5.3,t+40);box(6.6,.35,6.6,'#c0392b',-326,6.8,t+40);
+}
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(900,1800),new THREE.ShaderMaterial({
+  uniforms:{time:{value:0},tint:{value:new THREE.Color(1,1,1)}},
+  vertexShader:'varying vec3 w;void main(){vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}',
+  fragmentShader:`uniform float time;uniform vec3 tint;varying vec3 w;
+  void main(){
+    vec2 p=w.xz;float t=time;
+    vec3 n=normalize(vec3(.09*cos(p.x*.35+t*1.4)+.07*cos((p.x+p.y)*.9+t*2.1)+.05*cos(p.x*2.3-p.y*1.7+t*3.),1.,.08*cos(p.y*.4+t)+.07*cos((p.y-p.x)*1.1+t*1.7)+.05*cos(p.y*2.7+p.x+t*2.6)));
+    vec3 v=normalize(cameraPosition-w),r=reflect(-v,n);
+    float fr=.04+.96*pow(1.-max(dot(n,v),0.),4.),s=max(dot(r,normalize(vec3(-.6,.38,.7))),0.);
+    vec3 c=mix(vec3(.02,.2,.28),vec3(.62,.76,.88),fr)+vec3(1.,.93,.75)*(pow(s,250.)*2.5+pow(s,20.)*.25);
+    c=mix(c,vec3(.77,.85,.91),smoothstep(120.,500.,distance(w,cameraPosition)));
+    gl_FragColor=vec4(c*tint,1.);
+  }`}));
+sea.rotation.x=-Math.PI/2;sea.position.set(-780,.12,0);S.add(sea);
 for(let r=-300;r<=300;r+=60){
   for(const e of[-9.3,9.3])for(let t=-270;t<=270;t+=60){box(.3,.03,30,'#d9d9cf',r+e,.015,t);box(30,.03,.3,'#d9d9cf',t,.016,r+e)}
   for(let t=-300;t<=300;t+=60)for(const d of[-13,13])for(let k=-7.5;k<=7.5;k+=3){box(1.3,.04,4,'#e6e6dc',r+k,.02,t+d);box(4,.04,1.3,'#e6e6dc',t+d,.02,r+k)}
@@ -438,7 +472,7 @@ function hdri(d){
     fragmentShader:`uniform vec3 top,hor,gnd,sc;uniform float pw;varying vec3 p;void main(){
       vec3 n=normalize(p);
       vec3 c=n.y>0.?mix(hor,top,pow(n.y,.55)):mix(hor*.6,gnd,min(1.,-n.y*5.));
-      float s=max(dot(n,normalize(vec3(.6,.55,.45))),0.);
+      float s=max(dot(n,normalize(vec3(-.6,.38,.7))),0.);
       c+=sc*(pow(s,300.)*pw+pow(s,8.)*.35);
       c+=vec3(pw*.12)*smoothstep(.92,1.,n.y);
       gl_FragColor=linearToOutputTexel(vec4(c,1.));}`})));
@@ -490,7 +524,7 @@ for(let i=0;i<120;i++){const c=new THREE.Mesh(cg,cm);c.rotation.x=Math.PI/2;
   const rimRing=new THREE.Mesh(coinRim,cm);rimRing.rotation.x=Math.PI/2;c.add(rimRing);
   const gem=new THREE.Mesh(coinGem,cm);c.add(gem);place(c);S.add(c);coins.push(c)}
 let x,z,a,v,score,time,on=false,hit=0;
-function reset(){x=-4;z=0;a=0;v=0;score=0;time=90}
+function reset(){x=-304;z=0;a=0;v=0;score=0;time=90}
 reset();
 const key={},map={ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};
 for(const [ev,val] of[['keydown',1],['keyup',0]])addEventListener(ev,e=>{
@@ -959,6 +993,17 @@ function liveReflect(){
   for(let i=0;i<(fresh?6:1);i++){R.setRenderTarget(live,face);R.render(S,eyeCam.children[face]);face=(face+1)%6}
   R.setRenderTarget(null);hide.forEach(o=>o.visible=true);sky.position.copy(C.position);
 }
+document.body.insertAdjacentHTML('beforeend','<div id="flare" style="position:fixed;inset:0;pointer-events:none;overflow:hidden">'+[[230,'rgba(255,244,214,.85),rgba(255,214,140,.25) 25%,transparent 68%'],[46,'rgba(255,255,255,.28),rgba(255,255,255,.14) 60%,transparent 70%'],[90,'rgba(150,255,190,.14),rgba(150,255,190,.1) 60%,transparent 70%']].map(([d,g])=>'<i style="position:absolute;left:0;top:0;width:'+d+'px;height:'+d+'px;margin:-'+d/2+'px;border-radius:50%;background:radial-gradient(circle,'+g+');mix-blend-mode:screen"></i>').join('')+'</div>');
+function seaside(dt){
+  sea.material.uniforms.time.value+=dt;
+  sea.material.uniforms.tint.value.set(['#ffffff','#ffb48a','#28345e'][cfg.day||0]);
+  const want=k4||cfg.gfx===2;if(sun.castShadow!==want)sun.castShadow=want;
+  const q=new THREE.Vector3(-.6,.38,.7).normalize().multiplyScalar(400).add(C.position).project(C);
+  const show=cfg.day!==2&&q.z<1&&Math.abs(q.x)<1.2&&Math.abs(q.y)<1.2,el=$('flare');
+  el.style.display=show?'block':'none';if(!show)return;
+  const px=(q.x+1)/2*innerWidth,py=(1-q.y)/2*innerHeight;
+  [0,.55,1.35].forEach((k,i)=>el.children[i].style.transform='translate('+(px+(innerWidth/2-px)*k)+'px,'+(py+(innerHeight/2-py)*k)+'px)');
+}
 function loop(now){
   const dt=Math.min((now-last)/1000,.05);last=now;
   if(on&&!paused){
@@ -1005,8 +1050,8 @@ function loop(now){
   $('speed').textContent=Math.round(Math.abs(v)*3.6)+' km/h';
   suspension(dt);reflect();cull();roadFx();nitroFx(dt);damageFx(dt);repairFx(dt);
   sky.position.copy(C.position);
-  sun.position.set(x+60,55,z+45);sun.target.position.set(x,0,z);
-  liveReflect();wetRoad(dt);
+  sun.position.set(x-60,38,z+70);sun.target.position.set(x,0,z);
+  seaside(dt);liveReflect();wetRoad(dt);
   post.uniforms.blur.value=cfg.blur&&cfg.gfx===2&&on&&!paused&&!foot?Math.max(0,Math.abs(v)-18)/34*.09:0;
   post.uniforms.full.value=k4?1:0;
   if(k4||post.uniforms.blur.value>0){R.setRenderTarget(rt);R.render(S,C);R.setRenderTarget(null);R.render(PS,PC)}

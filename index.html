@@ -425,7 +425,7 @@ function car(c,style=0){
   const arch=new THREE.TorusGeometry(.66,.065,10,24,Math.PI);arch.rotateY(Math.PI/2);
   const ball=new THREE.SphereGeometry(.2,14,10);
   for(const x of[-1.32,1.32])for(const z of[-1.5,1.55]){add(wheelG,tyre,x,.58,z);add(rimG,rim,x,.58,z);add(arch,skin,x,.58,z)}
-  for(const x of[-1.15,1.15])add(ball,skin,x,h.cab[3][2]+.3,.8).scale.set(1.5,.8,1);
+  for(const x of[-1.15,1.15])add(ball,skin,x,h.cab[3][2]+.16,.8).scale.set(1.5,.8,1);
   if(h.wing){box(2.5,.09,.5,'carbon',0,1.82,-2.2,g);for(const x of[-1.27,1.27])box(.08,.34,.6,'carbon',x,1.82,-2.2,g);for(const x of[-.8,.8])box(.1,.5,.2,'#15131f',x,1.55,-2.2,g)}
   for(const x of[-1,1]){const[pz,pw,,top]=h.body[h.body.length-2];
     const part=(geo,m,dx,dy,dz)=>{const o=add(geo,m,x*pw*.56+dx,top-.01+dy*.54+dz*.84,pz+.08-dy*.84+dz*.54);o.rotation.x=-1;return o};
@@ -855,7 +855,7 @@ function roadFx(){
       r.src=src;r.key=key;r.g=src.clone();
       r.g.children.slice().forEach(o=>{
         if(o.userData.ground||o.geometry===blobG){r.g.remove(o);return}
-        o.material=new THREE.MeshBasicMaterial({color:o.material.color.clone().multiplyScalar(.2),blending:THREE.AdditiveBlending,depthTest:false,depthWrite:false});
+        o.material=new THREE.MeshBasicMaterial({color:o.material.color.clone().multiplyScalar(.09),blending:THREE.AdditiveBlending,depthTest:false,depthWrite:false});
         o.renderOrder=-1;o.castShadow=false;o.visible=true;
       });
       S.add(r.g);
@@ -899,6 +899,27 @@ function wetRoad(dt){
   if(road)road.visible=false;
   R.setRenderTarget(wrt);R.render(S,mcam);R.setRenderTarget(null);
   if(road)road.visible=true;wet.visible=true;
+}
+const live=new THREE.WebGLCubeRenderTarget(256,{generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter}),eyeCam=new THREE.CubeCamera(.5,500,live);
+let face=0,tick=0,liveCar=null,liveOn=false;
+function liveReflect(){
+  const use=cfg.gfx>0;
+  eyeCam.position.set(x,1.6,z);
+  const fresh=liveCar!==me||liveOn!==use;
+  if(fresh){
+    const own=new Map();
+    me.children.forEach(o=>{
+      const m=o.material;if(!(m&&m.isMeshStandardMaterial))return;
+      if(!own.has(m))own.set(m,m.clone());
+      const c=o.material=own.get(m);c.envMap=use?live.texture:null;c.envMapIntensity=use?1.15:1.4;if(c.isMeshPhysicalMaterial&&c.metalness>.8){c.roughness=use?.03:.16;c.metalness=use?1:.88}c.needsUpdate=true;
+    });
+    liveCar=me;liveOn=use;
+  }
+  if(!use||(!fresh&&cfg.gfx<2&&++tick%3))return;
+  const hide=[me,wet,...shine.map(r=>r.g),...mirrors.map(r=>r.ghost)].filter(o=>o&&o.visible);
+  hide.forEach(o=>o.visible=false);sky.position.copy(eyeCam.position);eyeCam.updateMatrixWorld();
+  for(let i=0;i<(fresh?6:1);i++){R.setRenderTarget(live,face);R.render(S,eyeCam.children[face]);face=(face+1)%6}
+  R.setRenderTarget(null);hide.forEach(o=>o.visible=true);sky.position.copy(C.position);
 }
 function loop(now){
   const dt=Math.min((now-last)/1000,.05);last=now;
@@ -947,7 +968,7 @@ function loop(now){
   suspension(dt);reflect();cull();roadFx();nitroFx(dt);damageFx(dt);repairFx(dt);
   sky.position.copy(C.position);
   sun.position.set(x+60,55,z+45);sun.target.position.set(x,0,z);
-  wetRoad(dt);
+  liveReflect();wetRoad(dt);
   post.uniforms.blur.value=cfg.blur&&cfg.gfx===2&&on&&!paused&&!foot?Math.max(0,Math.abs(v)-18)/34*.09:0;
   post.uniforms.full.value=k4?1:0;
   if(k4||post.uniforms.blur.value>0){R.setRenderTarget(rt);R.render(S,C);R.setRenderTarget(null);R.render(PS,PC)}
